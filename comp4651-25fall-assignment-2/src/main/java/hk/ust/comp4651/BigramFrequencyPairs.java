@@ -49,10 +49,26 @@ public class BigramFrequencyPairs extends Configured implements Tool {
 				throws IOException, InterruptedException {
 			String line = ((Text) value).toString();
 			String[] words = line.trim().split("\\s+");
-			
-			/*
-			 * TODO: Your implementation goes here.
-			 */
+
+			// Imitate BigramCountPairs style: slide a window over tokens
+			if (words.length > 1) {
+				String previous = words[0];
+				for (int i = 1; i < words.length; i++) {
+					String w = words[i];
+					// Skip empty tokens defensively
+					if (w.length() == 0) {
+						continue;
+					}
+					// Emit (prev, w) count
+					BIGRAM.set(previous, w);
+					context.write(BIGRAM, ONE);
+					// Also emit (prev, "*") for totals of the left word
+					BIGRAM.set(previous, "*");
+					context.write(BIGRAM, ONE);
+					// Slide window
+					previous = w;
+				}
+			}
 		}
 	}
 
@@ -64,6 +80,9 @@ public class BigramFrequencyPairs extends Configured implements Tool {
 
 		// Reuse objects.
 		private final static FloatWritable VALUE = new FloatWritable();
+		// Keep state across sorted keys for order-inversion.
+		private String currentLeft = null;
+		private int total = 0;
 
 		@Override
 		public void reduce(PairOfStrings key, Iterable<IntWritable> values,
@@ -71,6 +90,32 @@ public class BigramFrequencyPairs extends Configured implements Tool {
 			/*
 			 * TODO: Your implementation goes here.
 			 */
+			String left = key.getLeftElement();
+			String right = key.getRightElement();
+
+			int sum = 0;
+			for (IntWritable i : values) {
+				sum += i.get();
+			}
+
+			// If we encounter a new left word, reset total until we see its "*" key.
+			if (currentLeft == null || !currentLeft.equals(left)) {
+				currentLeft = left;
+				total = 0;
+			}
+
+			if ("*".equals(right)) {
+				// Store the total count for this left word and emit the total line.
+				total = sum;
+				context.write(new PairOfStrings(left, ""), new FloatWritable((float) total));
+			} else {
+				// Only compute relative frequency if we have a valid total already.
+				if (total > 0) {
+					float freq = (float) sum / (float) total;
+					VALUE.set(freq);
+					context.write(key, VALUE);
+				}
+			}
 		}
 	}
 	
@@ -84,6 +129,12 @@ public class BigramFrequencyPairs extends Configured implements Tool {
 			/*
 			 * TODO: Your implementation goes here.
 			 */
+			int sum = 0; 
+			for( IntWritable v : values){
+				sum += v.get();
+			}
+			SUM.set(sum); // set the sum 
+			context.write(key, SUM); // emit the bigram and its frequency
 		}
 	}
 

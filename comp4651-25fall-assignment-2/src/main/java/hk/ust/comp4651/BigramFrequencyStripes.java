@@ -54,6 +54,15 @@ public class BigramFrequencyStripes extends Configured implements Tool {
 			/*
 			 * TODO: Your implementation goes here.
 			 */
+			for (int i = 0; i < words.length - 1; i++) {
+				String w = words[i];
+				String next = words[i + 1];
+
+				STRIPE.clear(); // reset reusable map
+				STRIPE.increment(next, 1); // custom method in HashMapStringIntWritable
+				KEY.set(w);
+				context.write(KEY, STRIPE);
+			}
 		}
 	}
 
@@ -75,6 +84,21 @@ public class BigramFrequencyStripes extends Configured implements Tool {
 			/*
 			 * TODO: Your implementation goes here
 			 */
+			SUM_STRIPES.clear();
+			for (HashMapStringIntWritable stripe : stripes) {
+				SUM_STRIPES.plus(stripe);
+			}
+
+			int totalCount = 0;
+			for (Map.Entry<String, Integer> e : SUM_STRIPES.entrySet()) {
+				totalCount += e.getValue();
+			}
+
+			for (Map.Entry<String, Integer> e : SUM_STRIPES.entrySet()) {
+				BIGRAM.set(key.toString(), e.getKey());
+				FREQ.set((float) e.getValue() / totalCount);
+				context.write(BIGRAM, FREQ);
+			}
 		}
 	}
 
@@ -94,6 +118,11 @@ public class BigramFrequencyStripes extends Configured implements Tool {
 			/*
 			 * TODO: Your implementation goes here
 			 */
+			    SUM_STRIPES.clear();
+			for (HashMapStringIntWritable stripe : stripes) {
+				SUM_STRIPES.plus(stripe); // add counts from stripe to SUM_STRIPES
+			}
+			context.write(key, SUM_STRIPES);
 		}
 	}
 
